@@ -250,6 +250,11 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                     control_after_generate=True,
                     tooltip="Random seed for reproducibility",
                 ),
+                comfy_io.Bool.Input(
+                    "debug_mode",
+                    default=False,
+                    tooltip="Enable detailed debug output for each placement attempt",
+                ),
             ],
             outputs=[
                 comfy_io.Mask.Output(display_name="MASK (all)", tooltip="Combined mask with all placed shapes (includes base_mask if provided)"),
@@ -273,6 +278,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
         out_of_bounds_tolerance: float,
         max_consecutive_fails: int,
         seed: int,
+        debug_mode: bool,
         region_mask: torch.Tensor | None = None,
         base_mask: torch.Tensor | None = None,
         exclusion_mask: torch.Tensor | None = None,
@@ -355,6 +361,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             random_seed=seed,
             max_consecutive_fails=max_consecutive_fails,
             progress_callback=progress_callback,
+            debug_mode=debug_mode,
         )
         
         # Store the added mask (before combining with base)

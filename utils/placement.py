@@ -356,6 +356,7 @@ def place_shapes_in_region(
     max_attempts: int = 5000,
     max_consecutive_fails: int = 100,
     progress_callback = None,  # Callback for ComfyUI progress updates
+    debug_mode: bool = False,
 ) -> Tuple[np.ndarray, List[Dict]]:
     """
     Place multiple shape masks within a region mask with overlap control.
@@ -449,13 +450,22 @@ def place_shapes_in_region(
     while placed_count < count and attempts < max_attempts:
         attempts += 1
         
+        if debug_mode:
+            print(f"\n[Attempt {attempts}] Placed: {placed_count}/{count}, Consecutive fails: {consecutive_fails}")
+        
         # Random position from valid region
         pos_idx = rng.randint(0, len(valid_positions))
         center_y, center_x = valid_positions[pos_idx]
         
+        if debug_mode:
+            print(f"  Position: ({center_x}, {center_y})")
+        
         # Random scale and rotation
         scale = rng.uniform(scale_min, scale_max)
         rotation = rng.uniform(rotation_min, rotation_max)
+        
+        if debug_mode:
+            print(f"  Scale: {scale:.3f}, Rotation: {rotation:.1f}°")
         
         # Scale the shape mask
         shape_height, shape_width = shape_mask.shape
@@ -490,6 +500,8 @@ def place_shapes_in_region(
         # Calculate area of shape mask
         new_mask_area = np.sum(scaled_mask > 0.5)
         if new_mask_area == 0:
+            if debug_mode:
+                print(f"  ❌ REJECT: Empty mask (area=0)")
             consecutive_fails += 1
             continue
         
@@ -503,6 +515,8 @@ def place_shapes_in_region(
         
         # If completely outside, reject
         if y_start_clipped >= y_end_clipped or x_start_clipped >= x_end_clipped:
+            if debug_mode:
+                print(f"  ❌ REJECT: Completely out of bounds")
             failed_reasons["bounds"] += 1
             consecutive_fails += 1
             continue
@@ -517,7 +531,12 @@ def place_shapes_in_region(
         in_bounds_area = np.sum(clipped_mask > 0.5)
         out_of_bounds_ratio = 1.0 - (in_bounds_area / new_mask_area)
         
+        if debug_mode:
+            print(f"  Bounds: {mask_width}x{mask_height}, Out-of-bounds: {out_of_bounds_ratio:.1%}")
+        
         if out_of_bounds_ratio > out_of_bounds_tolerance:
+            if debug_mode:
+                print(f"  ❌ REJECT: Out-of-bounds {out_of_bounds_ratio:.1%} > {out_of_bounds_tolerance:.1%}")
             failed_reasons["bounds"] += 1
             consecutive_fails += 1
             continue
@@ -534,12 +553,19 @@ def place_shapes_in_region(
             overlap_area = np.sum((clipped_mask > 0.5) & (placement_region > 0.5))
             overlap_ratio_actual = overlap_area / new_mask_area
             
+            if debug_mode:
+                print(f"  Overlap: {overlap_ratio_actual:.1%} (limit: {overlap_ratio:.1%})")
+            
             # Check if overlap is acceptable
             if overlap_ratio_actual > overlap_ratio:
+                if debug_mode:
+                    print(f"  ❌ REJECT: Overlap {overlap_ratio_actual:.1%} > {overlap_ratio:.1%}")
                 failed_reasons["overlap"] += 1
                 consecutive_fails += 1
                 time_overlap += time.time() - t0
                 continue
+        elif debug_mode and placed_count == 0:
+            print(f"  Overlap: SKIP (first shape)")
         time_overlap += time.time() - t0
         
         # Check if mostly within valid region (using clipped mask)
@@ -547,7 +573,12 @@ def place_shapes_in_region(
         valid_area = np.sum((clipped_mask > 0.5) & (region_check > 0.5))
         coverage = valid_area / new_mask_area
         
+        if debug_mode:
+            print(f"  Coverage: {coverage:.1%} (min: {coverage_min:.1%})")
+        
         if coverage < coverage_min:  # Check against configurable minimum
+            if debug_mode:
+                print(f"  ❌ REJECT: Coverage {coverage:.1%} < {coverage_min:.1%}")
             failed_reasons["coverage"] += 1
             consecutive_fails += 1
             continue
@@ -559,6 +590,8 @@ def place_shapes_in_region(
             exclusion_ratio = exclusion_area / new_mask_area
             
             if exclusion_ratio > exclusion_tolerance:
+                if debug_mode:
+                    print(f"  ❌ REJECT: Exclusion {exclusion_ratio:.1%} > {exclusion_tolerance:.1%}")
                 if "exclusion" not in failed_reasons:
                     failed_reasons["exclusion"] = 0
                 failed_reasons["exclusion"] += 1
@@ -583,6 +616,9 @@ def place_shapes_in_region(
         clipped_bool = clipped_mask > 0.5
         occupied_mask[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped] |= clipped_bool
         time_placement += time.time() - t0
+        
+        if debug_mode:
+            print(f"  ✅ PLACED: Shape #{placed_count + 1} at ({center_x}, {center_y})")
         
         # Record metadata
         placements.append({
