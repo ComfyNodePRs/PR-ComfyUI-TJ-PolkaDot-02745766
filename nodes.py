@@ -367,15 +367,15 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             max_consecutive_fails=max_consecutive_fails,
             progress_callback=progress_callback,
             debug_mode=bool(debug_mode),
+            base_canvas=base_np,
         )
         
-        # Store the added mask (before combining with base)
-        added_mask = composite_mask.copy()
-        
-        # Combine with base mask if provided
+        # Calculate added mask (composite_mask includes base, so subtract it)
         if base_np is not None:
-            # Use maximum to combine masks (union operation)
-            composite_mask = np.maximum(composite_mask, base_np)
+            # added_mask = newly placed shapes only (composite - base)
+            added_mask = np.maximum(composite_mask - base_np, 0)
+        else:
+            added_mask = composite_mask.copy()
         
         # Convert results back to torch
         result_composite = numpy_to_torch_mask(composite_mask)
