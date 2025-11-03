@@ -651,22 +651,15 @@ class ColoredMaskCompositorNode(comfy_io.ComfyNode):
             ),
         ]
         
-        # Default colors (rainbow palette)
+        # Default colors
         default_colors = [
             (255, 0, 0),      # Red
-            (255, 127, 0),    # Orange
-            (255, 255, 0),    # Yellow
             (0, 255, 0),      # Green
             (0, 0, 255),      # Blue
-            (75, 0, 130),     # Indigo
-            (148, 0, 211),    # Violet
-            (255, 20, 147),   # Pink
-            (0, 255, 255),    # Cyan
-            (255, 0, 255),    # Magenta
         ]
         
-        # Add 10 mask inputs with color and opacity controls
-        for i in range(1, 11):
+        # Add 3 mask inputs with color and opacity controls
+        for i in range(1, 4):
             # Mask input (first one required, rest optional)
             inputs.append(
                 comfy_io.Mask.Input(
@@ -756,7 +749,7 @@ class ColoredMaskCompositorNode(comfy_io.ComfyNode):
         result = base_np.astype(np.float32).copy()
         
         # Process each mask layer
-        for i in range(1, 11):
+        for i in range(1, 4):
             mask_key = f"mask_{i}"
             
             # Skip if mask not provided
