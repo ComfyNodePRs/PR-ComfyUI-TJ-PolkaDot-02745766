@@ -630,6 +630,208 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
         return comfy_io.NodeOutput(result_mask, metadata_json)
 
 
+class ColoredMaskCompositorNode(comfy_io.ComfyNode):
+    """
+    Composite multiple colored masks onto a base image.
+    Each mask can have individual RGB color and opacity settings.
+    Supports various blend modes for creative effects.
+    """
+
+    @classmethod
+    def define_schema(cls) -> comfy_io.Schema:
+        inputs = [
+            comfy_io.Image.Input(
+                "base_image",
+                tooltip="Base image to apply colored masks onto",
+            ),
+        ]
+        
+        # Default colors (rainbow palette)
+        default_colors = [
+            (255, 0, 0),      # Red
+            (255, 127, 0),    # Orange
+            (255, 255, 0),    # Yellow
+            (0, 255, 0),      # Green
+            (0, 0, 255),      # Blue
+            (75, 0, 130),     # Indigo
+            (148, 0, 211),    # Violet
+            (255, 20, 147),   # Pink
+            (0, 255, 255),    # Cyan
+            (255, 0, 255),    # Magenta
+        ]
+        
+        # Add 10 mask inputs with color and opacity controls
+        for i in range(1, 11):
+            # Mask input (first one required, rest optional)
+            inputs.append(
+                comfy_io.Mask.Input(
+                    f"mask_{i}",
+                    optional=(i > 1),
+                    tooltip=f"Mask layer {i}",
+                )
+            )
+            
+            # RGB color inputs
+            r, g, b = default_colors[i - 1]
+            inputs.extend([
+                comfy_io.Int.Input(
+                    f"color_{i}_r",
+                    default=r,
+                    min=0,
+                    max=255,
+                    tooltip=f"Red channel for mask {i}",
+                ),
+                comfy_io.Int.Input(
+                    f"color_{i}_g",
+                    default=g,
+                    min=0,
+                    max=255,
+                    tooltip=f"Green channel for mask {i}",
+                ),
+                comfy_io.Int.Input(
+                    f"color_{i}_b",
+                    default=b,
+                    min=0,
+                    max=255,
+                    tooltip=f"Blue channel for mask {i}",
+                ),
+            ])
+            
+            # Opacity input
+            inputs.append(
+                comfy_io.Float.Input(
+                    f"opacity_{i}",
+                    default=1.0,
+                    min=0.0,
+                    max=1.0,
+                    step=0.01,
+                    tooltip=f"Opacity for mask {i} (0=transparent, 1=opaque)",
+                )
+            )
+        
+        # Blend mode selection
+        inputs.append(
+            comfy_io.Combo.Input(
+                "blend_mode",
+                options=["normal", "multiply", "screen", "overlay", "add"],
+                default="normal",
+                tooltip="Blend mode for compositing masks",
+            )
+        )
+        
+        return comfy_io.Schema(
+            node_id="PolkaDot_ColoredMaskCompositor",
+            display_name="Colored Mask Compositor",
+            category="TJ_PolkaDot",
+            description=cleandoc(cls.__doc__ or ""),
+            inputs=inputs,
+            outputs=[
+                comfy_io.Image.Output("composite_image", tooltip="Final composited image"),
+            ],
+        )
+
+    @classmethod
+    async def execute(cls, base_image: torch.Tensor, blend_mode: str, **kwargs) -> comfy_io.NodeOutput:
+        """Execute the colored mask compositor"""
+        
+        # Convert base image to numpy (B, H, W, C)
+        base_np = base_image.cpu().numpy()
+        
+        # Handle batch dimension
+        if base_np.ndim == 4:
+            base_np = base_np[0]  # Take first image in batch
+        
+        # Ensure RGB format (H, W, 3)
+        if base_np.shape[-1] != 3:
+            raise ValueError(f"Base image must be RGB, got shape {base_np.shape}")
+        
+        height, width, channels = base_np.shape
+        
+        # Work in float32 [0, 1] range
+        result = base_np.astype(np.float32).copy()
+        
+        # Process each mask layer
+        for i in range(1, 11):
+            mask_key = f"mask_{i}"
+            
+            # Skip if mask not provided
+            if mask_key not in kwargs or kwargs[mask_key] is None:
+                continue
+            
+            # Get mask
+            mask = kwargs[mask_key]
+            if isinstance(mask, torch.Tensor):
+                mask = mask.cpu().numpy()
+            
+            # Remove batch dimension if present
+            if mask.ndim == 3:
+                mask = mask[0]
+            
+            # Resize mask to match image dimensions if needed
+            if mask.shape != (height, width):
+                from PIL import Image as PILImage
+                mask_pil = PILImage.fromarray((mask * 255).astype(np.uint8))
+                mask_pil = mask_pil.resize((width, height), PILImage.BILINEAR)
+                mask = np.array(mask_pil).astype(np.float32) / 255.0
+            
+            # Get color components
+            r = kwargs.get(f"color_{i}_r", 255) / 255.0
+            g = kwargs.get(f"color_{i}_g", 0) / 255.0
+            b = kwargs.get(f"color_{i}_b", 0) / 255.0
+            color = np.array([r, g, b], dtype=np.float32)
+            
+            # Get opacity
+            opacity = kwargs.get(f"opacity_{i}", 1.0)
+            
+            # Create colored layer
+            colored_layer = np.zeros((height, width, 3), dtype=np.float32)
+            colored_layer[:, :, 0] = color[0]
+            colored_layer[:, :, 1] = color[1]
+            colored_layer[:, :, 2] = color[2]
+            
+            # Apply mask and opacity to alpha
+            alpha = mask * opacity
+            alpha = np.expand_dims(alpha, axis=-1)  # (H, W, 1)
+            
+            # Apply blend mode
+            if blend_mode == "normal":
+                # Simple alpha blending
+                result = result * (1.0 - alpha) + colored_layer * alpha
+            
+            elif blend_mode == "multiply":
+                # Multiply blend
+                blended = result * colored_layer
+                result = result * (1.0 - alpha) + blended * alpha
+            
+            elif blend_mode == "screen":
+                # Screen blend: 1 - (1 - a) * (1 - b)
+                blended = 1.0 - (1.0 - result) * (1.0 - colored_layer)
+                result = result * (1.0 - alpha) + blended * alpha
+            
+            elif blend_mode == "overlay":
+                # Overlay blend
+                mask_overlay = result < 0.5
+                blended = np.where(
+                    mask_overlay,
+                    2.0 * result * colored_layer,
+                    1.0 - 2.0 * (1.0 - result) * (1.0 - colored_layer)
+                )
+                result = result * (1.0 - alpha) + blended * alpha
+            
+            elif blend_mode == "add":
+                # Additive blend (clamp to 1.0)
+                blended = np.minimum(result + colored_layer, 1.0)
+                result = result * (1.0 - alpha) + blended * alpha
+        
+        # Clamp to valid range
+        result = np.clip(result, 0.0, 1.0)
+        
+        # Convert back to torch tensor (B, H, W, C)
+        result_tensor = torch.from_numpy(result).unsqueeze(0)
+        
+        return comfy_io.NodeOutput(result_tensor)
+
+
 class PolkaDotExtension(ComfyExtension):
     """Extension registration for PolkaDot nodes"""
 
@@ -641,4 +843,5 @@ class PolkaDotExtension(ComfyExtension):
             MaskIntersectionNode,
             PolkaDotCollageLayerNode,
             AdvancedShapePlacementNode,
+            ColoredMaskCompositorNode,
         ]
