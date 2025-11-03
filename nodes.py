@@ -347,6 +347,8 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             pass
         
         # Call placement function
+        # max_attempts = count * 100 (reasonable default to prevent infinite loops)
+        max_attempts = count * 100
         composite_mask, placements = place_shapes_in_region(
             shape_mask=shape_np,
             region_mask=region_np,
@@ -361,6 +363,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             exclusion_tolerance=exclusion_tolerance,
             out_of_bounds_tolerance=out_of_bounds_tolerance,
             random_seed=seed,
+            max_attempts=max_attempts,
             max_consecutive_fails=max_consecutive_fails,
             progress_callback=progress_callback,
             debug_mode=bool(debug_mode),

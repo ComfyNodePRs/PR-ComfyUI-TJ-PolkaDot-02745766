@@ -450,6 +450,13 @@ def place_shapes_in_region(
     while placed_count < count and attempts < max_attempts:
         attempts += 1
         
+        # Early termination check at loop start
+        if consecutive_fails >= max_consecutive_fails:
+            if pbar:
+                pbar.close()
+            print(f"  Early termination: {consecutive_fails} consecutive failures")
+            break
+        
         if debug_mode:
             print(f"\n[Attempt {attempts}] Placed: {placed_count}/{count}, Consecutive fails: {consecutive_fails}")
         
@@ -597,13 +604,6 @@ def place_shapes_in_region(
                 failed_reasons["exclusion"] += 1
                 consecutive_fails += 1
                 continue
-        
-        # Early termination if too many consecutive failures
-        if consecutive_fails >= max_consecutive_fails:
-            if pbar:
-                pbar.close()
-            print(f"  Early termination: {consecutive_fails} consecutive failures")
-            break
         
         # Place the shape (using max to preserve existing shapes, clipped to canvas)
         t0 = time.time()
