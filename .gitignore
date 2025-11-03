@@ -13,11 +13,16 @@ env/
 test_*.py
 test_*.png
 test_*.json
+ComfyUI_*.jpg
+ComfyUI_*M_.png
+
+# Exclude generated images but allow sample images
 *.png
 *.jpg
 *.jpeg
-ComfyUI_*.jpg
-ComfyUI_*M_.png
+!sample/*.png
+!sample/*.jpg
+!sample/*.jpeg
 
 # Backup files
 *.backup
