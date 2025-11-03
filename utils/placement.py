@@ -3,6 +3,7 @@
 import numpy as np
 from typing import List, Tuple, Optional, Dict
 from dataclasses import dataclass, asdict
+from PIL import Image
 try:
     from tqdm import tqdm
     TQDM_AVAILABLE = True
@@ -454,11 +455,10 @@ def place_shapes_in_region(
         if new_height < 1 or new_width < 1:
             continue
             
-        # Resize shape mask using PIL
-        from PIL import Image
+        # Resize shape mask using PIL (reuse same Image object for efficiency)
         shape_pil = Image.fromarray((shape_mask * 255).astype(np.uint8))
         scaled_pil = shape_pil.resize((new_width, new_height), Image.BILINEAR)
-        scaled_mask = np.array(scaled_pil).astype(np.float32) / 255.0
+        scaled_mask = np.array(scaled_pil, dtype=np.float32) / 255.0
         
         # Rotate if needed
         if abs(rotation) > 0.01:
@@ -511,14 +511,16 @@ def place_shapes_in_region(
         placement_region = canvas[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped]
         
         # Calculate overlap (only within canvas bounds)
-        overlap_area = np.sum((clipped_mask > 0.5) & (placement_region > 0.5))
-        overlap_ratio_actual = overlap_area / new_mask_area
-        
-        # Check if overlap is acceptable
-        if overlap_ratio_actual > overlap_ratio:
-            failed_reasons["overlap"] += 1
-            consecutive_fails += 1
-            continue
+        # Optimize: skip if no existing shapes in this region
+        if placed_count > 0 and np.any(placement_region > 0.5):
+            overlap_area = np.sum((clipped_mask > 0.5) & (placement_region > 0.5))
+            overlap_ratio_actual = overlap_area / new_mask_area
+            
+            # Check if overlap is acceptable
+            if overlap_ratio_actual > overlap_ratio:
+                failed_reasons["overlap"] += 1
+                consecutive_fails += 1
+                continue
         
         # Check if mostly within valid region (using clipped mask)
         region_check = region_mask[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped]
@@ -556,8 +558,9 @@ def place_shapes_in_region(
             clipped_mask
         )
         
-        # Mark occupied area to filter out from valid_positions (clipped to canvas)
-        occupied_mask[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped] |= (clipped_mask > 0.5)
+        # Mark occupied area (combined with placement for efficiency)
+        clipped_bool = clipped_mask > 0.5
+        occupied_mask[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped] |= clipped_bool
         
         # Record metadata
         placements.append({
