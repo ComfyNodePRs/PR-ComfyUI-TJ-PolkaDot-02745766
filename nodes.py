@@ -527,6 +527,12 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                     step=0.01,
                     tooltip="Maximum allowed intrusion ratio into exclusion zones (0=strict prohibition, 1=full intrusion allowed)",
                 ),
+                comfy_io.Combo.Input(
+                    "ignore_region_mask",
+                    options=["false", "true"],
+                    default="false",
+                    tooltip="If true, place shapes anywhere (ignore region_mask, but respect exclusion_mask)",
+                ),
                 comfy_io.Int.Input(
                     "max_consecutive_fails",
                     default=100,
@@ -563,6 +569,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
         overlap_ratio: float,
         coverage_min: float,
         exclusion_tolerance: float,
+        ignore_region_mask: str,
         max_consecutive_fails: int,
         seed: int,
         base_mask: torch.Tensor | None = None,
@@ -577,6 +584,12 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             
         region_np = region_mask.cpu().numpy()
         shape_np = shape_mask.cpu().numpy()
+        
+        # If ignore_region_mask is true, replace region with full canvas
+        if ignore_region_mask == "true":
+            height, width = region_np.shape
+            region_np = np.ones((height, width), dtype=np.float32)
+            print(f"[AdvancedPlacement] Region mask ignored - using full canvas ({height}x{width})")
         
         # Convert base mask if provided
         base_np = None
