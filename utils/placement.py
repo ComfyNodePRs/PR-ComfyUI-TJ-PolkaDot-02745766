@@ -348,7 +348,8 @@ def place_shapes_in_region(
     overlap_ratio: float = 0.1,
     coverage_min: float = 0.5,
     random_seed: int = 0,
-    max_attempts: int = 5000,  # Increased from 1000
+    max_attempts: int = 5000,
+    progress_callback = None,  # Callback for ComfyUI progress updates
 ) -> Tuple[np.ndarray, List[Dict]]:
     """
     Place multiple shape masks within a region mask with overlap control.
@@ -365,6 +366,7 @@ def place_shapes_in_region(
         coverage_min: Minimum coverage ratio in region mask (0-1). 0.0=any overlap OK, 1.0=fully inside
         random_seed: Random seed for reproducibility
         max_attempts: Maximum placement attempts
+        progress_callback: Optional callback function for progress updates (value, max_value)
         
     Returns:
         Tuple of (composite_mask, placement_metadata_list)
@@ -512,6 +514,10 @@ def place_shapes_in_region(
         
         placed_count += 1
         consecutive_fails = 0  # Reset on success
+        
+        # Update ComfyUI progress
+        if progress_callback:
+            progress_callback(placed_count, count)
         
         # Update progress bar
         if pbar:
