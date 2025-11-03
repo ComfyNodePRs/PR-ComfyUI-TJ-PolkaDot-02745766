@@ -9,11 +9,19 @@ venv/
 ENV/
 env/
 
-# Test outputs
+# Test files and outputs
+test_*.py
 test_*.png
+test_*.json
 *.png
 *.jpg
 *.jpeg
+ComfyUI_*.jpg
+ComfyUI_*M_.png
+
+# Backup files
+*.backup
+*.bak
 
 # IDE
 .vscode/
@@ -21,6 +29,7 @@ test_*.png
 *.swp
 *.swo
 *~
+.claude/
 
 # OS
 .DS_Store
