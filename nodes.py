@@ -464,7 +464,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                 comfy_io.Float.Input(
                     "scale_min",
                     default=0.5,
-                    min=0.1,
+                    min=0.005,
                     max=5.0,
                     step=0.005,
                     tooltip="Minimum scale factor",
@@ -472,7 +472,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                 comfy_io.Float.Input(
                     "scale_max",
                     default=1.5,
-                    min=0.1,
+                    min=0.005,
                     max=5.0,
                     step=0.005,
                     tooltip="Maximum scale factor",
@@ -501,6 +501,14 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                     step=0.01,
                     tooltip="Maximum overlap ratio with existing shapes (0=no overlap, 1=full overlap allowed)",
                 ),
+                comfy_io.Float.Input(
+                    "coverage_min",
+                    default=0.5,
+                    min=0.0,
+                    max=1.0,
+                    step=0.05,
+                    tooltip="Minimum coverage ratio in region mask (0.0=any overlap OK, 1.0=must be fully inside region)",
+                ),
                 comfy_io.Int.Input(
                     "seed",
                     default=0,
@@ -527,6 +535,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
         rotation_min: float,
         rotation_max: float,
         overlap_ratio: float,
+        coverage_min: float,
         seed: int,
     ) -> comfy_io.NodeOutput:
         # Convert torch tensors to numpy
@@ -549,6 +558,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             rotation_min=rotation_min,
             rotation_max=rotation_max,
             overlap_ratio=overlap_ratio,
+            coverage_min=coverage_min,
             random_seed=seed,
         )
         

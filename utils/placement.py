@@ -340,6 +340,7 @@ def place_shapes_in_region(
     rotation_min: float = -180.0,
     rotation_max: float = 180.0,
     overlap_ratio: float = 0.1,
+    coverage_min: float = 0.5,
     random_seed: int = 0,
     max_attempts: int = 5000,  # Increased from 1000
 ) -> Tuple[np.ndarray, List[Dict]]:
@@ -355,6 +356,7 @@ def place_shapes_in_region(
         rotation_min: Minimum rotation angle in degrees
         rotation_max: Maximum rotation angle in degrees
         overlap_ratio: Maximum allowed overlap ratio with existing shapes (0-1)
+        coverage_min: Minimum coverage ratio in region mask (0-1). 0.0=any overlap OK, 1.0=fully inside
         random_seed: Random seed for reproducibility
         max_attempts: Maximum placement attempts
         
@@ -371,7 +373,7 @@ def place_shapes_in_region(
     print(f"  Shape mask: {shape_mask.shape}")
     print(f"  Target count: {count}, max_attempts: {max_attempts}")
     print(f"  Scale range: {scale_min}-{scale_max}, Rotation: {rotation_min}-{rotation_max}")
-    print(f"  Overlap ratio: {overlap_ratio}")
+    print(f"  Overlap ratio: {overlap_ratio}, Coverage min: {coverage_min}")
     
     rng = np.random.RandomState(random_seed)
     
@@ -467,7 +469,7 @@ def place_shapes_in_region(
         valid_area = np.sum((scaled_mask > 0.5) & (region_check > 0.5))
         coverage = valid_area / new_mask_area
         
-        if coverage < 0.5:  # At least 50% should be in valid region (reduced from 70%)
+        if coverage < coverage_min:  # Check against configurable minimum
             failed_reasons["coverage"] += 1
             consecutive_fails += 1
             continue

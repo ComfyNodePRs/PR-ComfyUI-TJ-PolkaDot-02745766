@@ -43,11 +43,12 @@ def test_with_samples():
         shape_mask=shape_mask,
         region_mask=region_mask,
         count=10,
-        scale_min=0.5,
-        scale_max=1.5,
+        scale_min=0.05,
+        scale_max=0.15,
         rotation_min=-45.0,
         rotation_max=45.0,
         overlap_ratio=0.15,
+        coverage_min=0.5,
         random_seed=42,
         max_attempts=500,
     )
@@ -66,11 +67,12 @@ def test_with_samples():
         shape_mask=shape_mask,
         region_mask=region_mask,
         count=30,
-        scale_min=0.5,
-        scale_max=1.5,
+        scale_min=0.05,
+        scale_max=0.15,
         rotation_min=-45.0,
         rotation_max=45.0,
         overlap_ratio=0.2,  # Increased from 0.15 to allow more overlap
+        coverage_min=0.5,
         random_seed=42,
         max_attempts=5000,  # Increased
     )
@@ -84,6 +86,30 @@ def test_with_samples():
     with open("test_sample_metadata.json", "w") as f:
         json.dump(placements2, f, indent=2)
     print(f"✓ Saved test_sample_metadata.json")
+    
+    # Test 3: Large count
+    print("\n" + "=" * 60)
+    print("TEST 3: Large count (100 shapes)")
+    print("=" * 60)
+    
+    composite3, placements3 = place_shapes_in_region(
+        shape_mask=shape_mask,
+        region_mask=region_mask,
+        count=100,
+        scale_min=0.05,
+        scale_max=0.15,
+        rotation_min=-180.0,
+        rotation_max=180.0,
+        overlap_ratio=0.2,
+        coverage_min=0.5,
+        random_seed=123,
+        max_attempts=10000,
+    )
+    
+    # Save result
+    composite_img3 = Image.fromarray((composite3 * 255).astype(np.uint8))
+    composite_img3.save("test_sample_100.png")
+    print(f"\n✓ Saved test_sample_100.png")
     
     # Create overlay with original image
     try:
