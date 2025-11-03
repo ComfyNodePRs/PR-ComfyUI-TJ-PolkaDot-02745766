@@ -347,6 +347,8 @@ def place_shapes_in_region(
     rotation_max: float = 180.0,
     overlap_ratio: float = 0.1,
     coverage_min: float = 0.5,
+    exclusion_mask: Optional[np.ndarray] = None,
+    exclusion_tolerance: float = 0.0,
     random_seed: int = 0,
     max_attempts: int = 5000,
     progress_callback = None,  # Callback for ComfyUI progress updates
@@ -364,6 +366,8 @@ def place_shapes_in_region(
         rotation_max: Maximum rotation angle in degrees
         overlap_ratio: Maximum allowed overlap ratio with existing shapes (0-1)
         coverage_min: Minimum coverage ratio in region mask (0-1). 0.0=any overlap OK, 1.0=fully inside
+        exclusion_mask: Optional mask defining exclusion zones (2D array, 0-1 values)
+        exclusion_tolerance: Maximum allowed intrusion ratio into exclusion zones (0-1)
         random_seed: Random seed for reproducibility
         max_attempts: Maximum placement attempts
         progress_callback: Optional callback function for progress updates (value, max_value)
@@ -382,6 +386,9 @@ def place_shapes_in_region(
     print(f"  Target count: {count}, max_attempts: {max_attempts}")
     print(f"  Scale range: {scale_min}-{scale_max}, Rotation: {rotation_min}-{rotation_max}")
     print(f"  Overlap ratio: {overlap_ratio}, Coverage min: {coverage_min}")
+    if exclusion_mask is not None:
+        print(f"  Exclusion mask: {exclusion_mask.shape}, exclusion pixels: {np.sum(exclusion_mask > 0.5)}, tolerance: {exclusion_tolerance}")
+
     
     rng = np.random.RandomState(random_seed)
     
@@ -489,6 +496,19 @@ def place_shapes_in_region(
             consecutive_fails += 1
             continue
         
+        # Check exclusion zone intrusion if exclusion mask is provided
+        if exclusion_mask is not None:
+            exclusion_check = exclusion_mask[y_start:y_end, x_start:x_end]
+            exclusion_area = np.sum((scaled_mask > 0.5) & (exclusion_check > 0.5))
+            exclusion_ratio = exclusion_area / new_mask_area
+            
+            if exclusion_ratio > exclusion_tolerance:
+                if "exclusion" not in failed_reasons:
+                    failed_reasons["exclusion"] = 0
+                failed_reasons["exclusion"] += 1
+                consecutive_fails += 1
+                continue
+        
         # Early termination if too many consecutive failures
         if consecutive_fails >= max_consecutive_fails:
             if pbar:
@@ -538,7 +558,10 @@ def place_shapes_in_region(
     print(f"\n[AdvancedPlacement] Complete!")
     print(f"  Placed: {placed_count}/{count} shapes")
     print(f"  Total attempts: {attempts}/{max_attempts}")
-    print(f"  Failed reasons - Bounds: {failed_reasons['bounds']}, Overlap: {failed_reasons['overlap']}, Coverage: {failed_reasons['coverage']}")
+    failure_report = f"  Failed reasons - Bounds: {failed_reasons['bounds']}, Overlap: {failed_reasons['overlap']}, Coverage: {failed_reasons['coverage']}"
+    if "exclusion" in failed_reasons:
+        failure_report += f", Exclusion: {failed_reasons['exclusion']}"
+    print(failure_report)
     print(f"  Time: {elapsed:.2f}s")
     
     if placed_count < count:
@@ -548,5 +571,7 @@ def place_shapes_in_region(
             print(f"     Suggestion: Increase overlap_ratio (current: {overlap_ratio})")
         if failed_reasons['coverage'] > failed_reasons['overlap']:
             print(f"     Suggestion: Region is small or fragmented. Use smaller shapes or fewer count.")
+        if "exclusion" in failed_reasons and failed_reasons['exclusion'] > max(failed_reasons['overlap'], failed_reasons['coverage']):
+            print(f"     Suggestion: Exclusion zones blocking placement. Increase exclusion_tolerance (current: {exclusion_tolerance})")
     
     return canvas, placements

@@ -509,6 +509,19 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                     step=0.05,
                     tooltip="Minimum coverage ratio in region mask (0.0=any overlap OK, 1.0=must be fully inside region)",
                 ),
+                comfy_io.Mask.Input(
+                    "exclusion_mask",
+                    optional=True,
+                    tooltip="Optional exclusion zone mask where shapes should not be placed",
+                ),
+                comfy_io.Float.Input(
+                    "exclusion_tolerance",
+                    default=0.0,
+                    min=0.0,
+                    max=1.0,
+                    step=0.01,
+                    tooltip="Maximum allowed intrusion ratio into exclusion zones (0=strict prohibition, 1=full intrusion allowed)",
+                ),
                 comfy_io.Int.Input(
                     "seed",
                     default=0,
@@ -536,6 +549,8 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
         rotation_max: float,
         overlap_ratio: float,
         coverage_min: float,
+        exclusion_mask: torch.Tensor | None,
+        exclusion_tolerance: float,
         seed: int,
     ) -> comfy_io.NodeOutput:
         # Convert torch tensors to numpy
@@ -547,6 +562,13 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             
         region_np = region_mask.cpu().numpy()
         shape_np = shape_mask.cpu().numpy()
+        
+        # Convert exclusion mask if provided
+        exclusion_np = None
+        if exclusion_mask is not None:
+            if exclusion_mask.dim() == 3:
+                exclusion_mask = exclusion_mask[0]
+            exclusion_np = exclusion_mask.cpu().numpy()
         
         # Simple progress callback (no yield in sync function)
         def progress_callback(current, total):
@@ -565,6 +587,8 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             rotation_max=rotation_max,
             overlap_ratio=overlap_ratio,
             coverage_min=coverage_min,
+            exclusion_mask=exclusion_np,
+            exclusion_tolerance=exclusion_tolerance,
             random_seed=seed,
             progress_callback=progress_callback,
         )
