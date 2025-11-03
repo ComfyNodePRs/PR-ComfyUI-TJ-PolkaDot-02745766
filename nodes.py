@@ -4,6 +4,7 @@ from inspect import cleandoc
 from typing_extensions import override
 import torch
 import numpy as np
+import json
 from PIL import Image
 
 from comfy_api.latest import ComfyExtension, io as comfy_io
@@ -15,7 +16,7 @@ from .utils.masking import (
     numpy_to_torch_mask,
     torch_to_numpy_mask,
 )
-from .utils.placement import create_multi_shape_mask
+from .utils.placement import create_multi_shape_mask, place_shapes_in_region
 
 
 class ShapeMaskGeneratorNode(comfy_io.ComfyNode):
@@ -429,6 +430,137 @@ class PolkaDotCollageLayerNode(comfy_io.ComfyNode):
         return comfy_io.NodeOutput(result_image, shape_mask)
 
 
+class AdvancedShapePlacementNode(comfy_io.ComfyNode):
+    """
+    Advanced shape placement with region control and metadata output.
+    Places multiple instances of a shape mask within a region mask,
+    with control over count, scale, rotation, and overlap.
+    Outputs both the composite mask and JSON metadata for each placement.
+    """
+
+    @classmethod
+    def define_schema(cls) -> comfy_io.Schema:
+        return comfy_io.Schema(
+            node_id="PolkaDot_AdvancedShapePlacement",
+            display_name="Advanced Shape Placement",
+            category="TJ_PolkaDot",
+            description=cleandoc(cls.__doc__ or ""),
+            inputs=[
+                comfy_io.Mask.Input(
+                    "region_mask",
+                    tooltip="Region mask defining where shapes can be placed (e.g., coverage area)",
+                ),
+                comfy_io.Mask.Input(
+                    "shape_mask",
+                    tooltip="Base shape mask to place multiple times",
+                ),
+                comfy_io.Int.Input(
+                    "count",
+                    default=20,
+                    min=1,
+                    max=200,
+                    tooltip="Number of shapes to place",
+                ),
+                comfy_io.Float.Input(
+                    "scale_min",
+                    default=0.5,
+                    min=0.1,
+                    max=5.0,
+                    step=0.1,
+                    tooltip="Minimum scale factor",
+                ),
+                comfy_io.Float.Input(
+                    "scale_max",
+                    default=1.5,
+                    min=0.1,
+                    max=5.0,
+                    step=0.1,
+                    tooltip="Maximum scale factor",
+                ),
+                comfy_io.Float.Input(
+                    "rotation_min",
+                    default=-180.0,
+                    min=-180.0,
+                    max=180.0,
+                    step=1.0,
+                    tooltip="Minimum rotation angle in degrees",
+                ),
+                comfy_io.Float.Input(
+                    "rotation_max",
+                    default=180.0,
+                    min=-180.0,
+                    max=180.0,
+                    step=1.0,
+                    tooltip="Maximum rotation angle in degrees",
+                ),
+                comfy_io.Float.Input(
+                    "overlap_ratio",
+                    default=0.1,
+                    min=0.0,
+                    max=1.0,
+                    step=0.01,
+                    tooltip="Maximum overlap ratio with existing shapes (0=no overlap, 1=full overlap allowed)",
+                ),
+                comfy_io.Int.Input(
+                    "seed",
+                    default=0,
+                    min=0,
+                    max=0xFFFFFFFF,
+                    control_after_generate=True,
+                    tooltip="Random seed for reproducibility",
+                ),
+            ],
+            outputs=[
+                comfy_io.Mask.Output("composite_mask", tooltip="Combined mask with all placed shapes"),
+                comfy_io.String.Output("metadata_json", tooltip="JSON array with position, scale, rotation for each shape"),
+            ],
+        )
+
+    @classmethod
+    async def execute(
+        cls,
+        region_mask: torch.Tensor,
+        shape_mask: torch.Tensor,
+        count: int,
+        scale_min: float,
+        scale_max: float,
+        rotation_min: float,
+        rotation_max: float,
+        overlap_ratio: float,
+        seed: int,
+    ) -> comfy_io.NodeOutput:
+        # Convert torch tensors to numpy
+        # Remove batch dimension if present
+        if region_mask.dim() == 3:
+            region_mask = region_mask[0]
+        if shape_mask.dim() == 3:
+            shape_mask = shape_mask[0]
+            
+        region_np = region_mask.cpu().numpy()
+        shape_np = shape_mask.cpu().numpy()
+        
+        # Call placement function
+        composite_mask, placements = place_shapes_in_region(
+            shape_mask=shape_np,
+            region_mask=region_np,
+            count=count,
+            scale_min=scale_min,
+            scale_max=scale_max,
+            rotation_min=rotation_min,
+            rotation_max=rotation_max,
+            overlap_ratio=overlap_ratio,
+            random_seed=seed,
+        )
+        
+        # Convert result back to torch
+        result_mask = numpy_to_torch_mask(composite_mask)
+        
+        # Convert metadata to JSON
+        metadata_json = json.dumps(placements, indent=2)
+        
+        return comfy_io.NodeOutput(result_mask, metadata_json)
+
+
 class PolkaDotExtension(ComfyExtension):
     """Extension registration for PolkaDot nodes"""
 
@@ -439,4 +571,5 @@ class PolkaDotExtension(ComfyExtension):
             MultiShapeMaskGeneratorNode,
             MaskIntersectionNode,
             PolkaDotCollageLayerNode,
+            AdvancedShapePlacementNode,
         ]

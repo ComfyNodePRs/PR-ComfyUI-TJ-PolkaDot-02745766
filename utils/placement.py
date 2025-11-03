@@ -2,7 +2,7 @@
 
 import numpy as np
 from typing import List, Tuple, Optional, Dict
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from .shapes import create_shape
 from .masking import rotate_mask, calculate_overlap_at_position, place_mask_on_canvas
 
@@ -329,3 +329,142 @@ def create_multi_shape_mask(
     canvas, placed_shapes = placer.place_shapes()
 
     return canvas, len(placed_shapes)
+
+
+def place_shapes_in_region(
+    shape_mask: np.ndarray,
+    region_mask: np.ndarray,
+    count: int,
+    scale_min: float = 0.5,
+    scale_max: float = 1.5,
+    rotation_min: float = -180.0,
+    rotation_max: float = 180.0,
+    overlap_ratio: float = 0.1,
+    random_seed: int = 0,
+    max_attempts: int = 1000,
+) -> Tuple[np.ndarray, List[Dict]]:
+    """
+    Place multiple shape masks within a region mask with overlap control.
+    
+    Args:
+        shape_mask: Base shape mask to place multiple times (2D array, 0-1 values)
+        region_mask: Region mask defining valid placement area (2D array, 0-1 values)
+        count: Number of shapes to place
+        scale_min: Minimum scale factor for shapes
+        scale_max: Maximum scale factor for shapes
+        rotation_min: Minimum rotation angle in degrees
+        rotation_max: Maximum rotation angle in degrees
+        overlap_ratio: Maximum allowed overlap ratio with existing shapes (0-1)
+        random_seed: Random seed for reproducibility
+        max_attempts: Maximum placement attempts
+        
+    Returns:
+        Tuple of (composite_mask, placement_metadata_list)
+        - composite_mask: Combined mask with all placed shapes
+        - placement_metadata_list: List of dicts with x, y, scale, rotation for each placed shape
+    """
+    rng = np.random.RandomState(random_seed)
+    
+    # Get region dimensions
+    region_height, region_width = region_mask.shape
+    
+    # Initialize output canvas
+    canvas = np.zeros_like(region_mask, dtype=np.float32)
+    
+    # Store placement metadata
+    placements = []
+    
+    # Get valid positions from region mask (where mask > 0.5)
+    valid_positions = np.argwhere(region_mask > 0.5)
+    
+    if len(valid_positions) == 0:
+        # No valid region, return empty
+        return canvas, placements
+    
+    placed_count = 0
+    attempts = 0
+    
+    while placed_count < count and attempts < max_attempts:
+        attempts += 1
+        
+        # Random position from valid region
+        pos_idx = rng.randint(0, len(valid_positions))
+        center_y, center_x = valid_positions[pos_idx]
+        
+        # Random scale and rotation
+        scale = rng.uniform(scale_min, scale_max)
+        rotation = rng.uniform(rotation_min, rotation_max)
+        
+        # Scale the shape mask
+        shape_height, shape_width = shape_mask.shape
+        new_height = int(shape_height * scale)
+        new_width = int(shape_width * scale)
+        
+        if new_height < 1 or new_width < 1:
+            continue
+            
+        # Resize shape mask using PIL
+        from PIL import Image
+        shape_pil = Image.fromarray((shape_mask * 255).astype(np.uint8))
+        scaled_pil = shape_pil.resize((new_width, new_height), Image.BILINEAR)
+        scaled_mask = np.array(scaled_pil).astype(np.float32) / 255.0
+        
+        # Rotate if needed
+        if abs(rotation) > 0.01:
+            scaled_mask, _ = rotate_mask(scaled_mask, rotation, expand=False)
+        
+        # Get rotated dimensions
+        mask_height, mask_width = scaled_mask.shape
+        
+        # Calculate placement bounds
+        y_start = center_y - mask_height // 2
+        y_end = y_start + mask_height
+        x_start = center_x - mask_width // 2
+        x_end = x_start + mask_width
+        
+        # Check if shape fits in canvas
+        if y_start < 0 or y_end > region_height or x_start < 0 or x_end > region_width:
+            continue
+        
+        # Extract the region where we want to place
+        placement_region = canvas[y_start:y_end, x_start:x_end]
+        
+        # Calculate overlap
+        new_mask_area = np.sum(scaled_mask > 0.5)
+        if new_mask_area == 0:
+            continue
+            
+        overlap_area = np.sum((scaled_mask > 0.5) & (placement_region > 0.5))
+        overlap_ratio_actual = overlap_area / new_mask_area
+        
+        # Check if overlap is acceptable
+        if overlap_ratio_actual > overlap_ratio:
+            continue
+        
+        # Check if mostly within valid region
+        region_check = region_mask[y_start:y_end, x_start:x_end]
+        valid_area = np.sum((scaled_mask > 0.5) & (region_check > 0.5))
+        coverage = valid_area / new_mask_area
+        
+        if coverage < 0.7:  # At least 70% should be in valid region
+            continue
+        
+        # Place the shape (using max to preserve existing shapes)
+        canvas[y_start:y_end, x_start:x_end] = np.maximum(
+            canvas[y_start:y_end, x_start:x_end],
+            scaled_mask
+        )
+        
+        # Record metadata
+        placements.append({
+            'x': int(center_x),
+            'y': int(center_y),
+            'scale': float(scale),
+            'rotation': float(rotation),
+            'width': int(mask_width),
+            'height': int(mask_height),
+        })
+        
+        placed_count += 1
+    
+    return canvas, placements
