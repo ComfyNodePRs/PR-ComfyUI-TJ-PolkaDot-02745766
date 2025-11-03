@@ -575,15 +575,29 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             shape_mask = shape_mask[0]
         shape_np = shape_mask.cpu().numpy()
         
-        # Determine canvas size from shape_mask or base_mask
-        if base_mask is not None:
+        # Determine canvas size from region_mask, exclusion_mask, or base_mask (in priority order)
+        canvas_height, canvas_width = None, None
+        
+        if region_mask is not None:
+            if region_mask.dim() == 3:
+                region_mask_2d = region_mask[0]
+            else:
+                region_mask_2d = region_mask
+            canvas_height, canvas_width = region_mask_2d.shape
+        elif exclusion_mask is not None:
+            if exclusion_mask.dim() == 3:
+                exclusion_mask_2d = exclusion_mask[0]
+            else:
+                exclusion_mask_2d = exclusion_mask
+            canvas_height, canvas_width = exclusion_mask_2d.shape
+        elif base_mask is not None:
             if base_mask.dim() == 3:
                 base_mask_2d = base_mask[0]
             else:
                 base_mask_2d = base_mask
             canvas_height, canvas_width = base_mask_2d.shape
         else:
-            # Default canvas size (could be inferred from other sources)
+            # No masks provided - use default canvas size
             canvas_height, canvas_width = 512, 512
         
         # Convert region mask if provided, otherwise use full canvas
