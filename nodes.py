@@ -466,7 +466,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                     default=0.5,
                     min=0.1,
                     max=5.0,
-                    step=0.1,
+                    step=0.005,
                     tooltip="Minimum scale factor",
                 ),
                 comfy_io.Float.Input(
@@ -474,7 +474,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                     default=1.5,
                     min=0.1,
                     max=5.0,
-                    step=0.1,
+                    step=0.005,
                     tooltip="Maximum scale factor",
                 ),
                 comfy_io.Float.Input(

@@ -341,7 +341,7 @@ def place_shapes_in_region(
     rotation_max: float = 180.0,
     overlap_ratio: float = 0.1,
     random_seed: int = 0,
-    max_attempts: int = 1000,
+    max_attempts: int = 5000,  # Increased from 1000
 ) -> Tuple[np.ndarray, List[Dict]]:
     """
     Place multiple shape masks within a region mask with overlap control.
@@ -363,6 +363,16 @@ def place_shapes_in_region(
         - composite_mask: Combined mask with all placed shapes
         - placement_metadata_list: List of dicts with x, y, scale, rotation for each placed shape
     """
+    import time
+    start_time = time.time()
+    
+    print(f"\n[AdvancedPlacement] Starting placement...")
+    print(f"  Region mask: {region_mask.shape}, valid pixels: {np.sum(region_mask > 0.5)}")
+    print(f"  Shape mask: {shape_mask.shape}")
+    print(f"  Target count: {count}, max_attempts: {max_attempts}")
+    print(f"  Scale range: {scale_min}-{scale_max}, Rotation: {rotation_min}-{rotation_max}")
+    print(f"  Overlap ratio: {overlap_ratio}")
+    
     rng = np.random.RandomState(random_seed)
     
     # Get region dimensions
@@ -378,11 +388,17 @@ def place_shapes_in_region(
     valid_positions = np.argwhere(region_mask > 0.5)
     
     if len(valid_positions) == 0:
-        # No valid region, return empty
+        print(f"[AdvancedPlacement] ERROR: No valid positions in region mask!")
         return canvas, placements
+    
+    print(f"  Valid positions: {len(valid_positions)}")
     
     placed_count = 0
     attempts = 0
+    failed_reasons = {"bounds": 0, "overlap": 0, "coverage": 0}
+    consecutive_fails = 0
+    # Dynamic threshold: more lenient for higher target counts
+    max_consecutive_fails = min(500, max(100, count * 20))
     
     while placed_count < count and attempts < max_attempts:
         attempts += 1
@@ -424,6 +440,8 @@ def place_shapes_in_region(
         
         # Check if shape fits in canvas
         if y_start < 0 or y_end > region_height or x_start < 0 or x_end > region_width:
+            failed_reasons["bounds"] += 1
+            consecutive_fails += 1
             continue
         
         # Extract the region where we want to place
@@ -432,6 +450,7 @@ def place_shapes_in_region(
         # Calculate overlap
         new_mask_area = np.sum(scaled_mask > 0.5)
         if new_mask_area == 0:
+            consecutive_fails += 1
             continue
             
         overlap_area = np.sum((scaled_mask > 0.5) & (placement_region > 0.5))
@@ -439,6 +458,8 @@ def place_shapes_in_region(
         
         # Check if overlap is acceptable
         if overlap_ratio_actual > overlap_ratio:
+            failed_reasons["overlap"] += 1
+            consecutive_fails += 1
             continue
         
         # Check if mostly within valid region
@@ -446,8 +467,15 @@ def place_shapes_in_region(
         valid_area = np.sum((scaled_mask > 0.5) & (region_check > 0.5))
         coverage = valid_area / new_mask_area
         
-        if coverage < 0.7:  # At least 70% should be in valid region
+        if coverage < 0.5:  # At least 50% should be in valid region (reduced from 70%)
+            failed_reasons["coverage"] += 1
+            consecutive_fails += 1
             continue
+        
+        # Early termination if too many consecutive failures
+        if consecutive_fails >= max_consecutive_fails:
+            print(f"  Early termination: {consecutive_fails} consecutive failures")
+            break
         
         # Place the shape (using max to preserve existing shapes)
         canvas[y_start:y_end, x_start:x_end] = np.maximum(
@@ -466,5 +494,27 @@ def place_shapes_in_region(
         })
         
         placed_count += 1
+        consecutive_fails = 0  # Reset on success
+        
+        # Progress update every 5 shapes
+        if placed_count % 5 == 0:
+            elapsed = time.time() - start_time
+            print(f"  Progress: {placed_count}/{count} placed, {attempts} attempts ({elapsed:.1f}s)")
+    
+    # Final summary
+    elapsed = time.time() - start_time
+    print(f"\n[AdvancedPlacement] Complete!")
+    print(f"  Placed: {placed_count}/{count} shapes")
+    print(f"  Total attempts: {attempts}/{max_attempts}")
+    print(f"  Failed reasons - Bounds: {failed_reasons['bounds']}, Overlap: {failed_reasons['overlap']}, Coverage: {failed_reasons['coverage']}")
+    print(f"  Time: {elapsed:.2f}s")
+    
+    if placed_count < count:
+        success_rate = placed_count / count * 100
+        print(f"  ⚠ Warning: Only placed {placed_count}/{count} ({success_rate:.0f}%)")
+        if failed_reasons['overlap'] > failed_reasons['coverage'] * 2:
+            print(f"     Suggestion: Increase overlap_ratio (current: {overlap_ratio})")
+        if failed_reasons['coverage'] > failed_reasons['overlap']:
+            print(f"     Suggestion: Region is small or fragmented. Use smaller shapes or fewer count.")
     
     return canvas, placements
