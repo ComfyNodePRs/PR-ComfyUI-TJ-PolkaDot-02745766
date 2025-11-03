@@ -556,10 +556,10 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
         rotation_max: float,
         overlap_ratio: float,
         coverage_min: float,
-        exclusion_mask: torch.Tensor | None,
         exclusion_tolerance: float,
         max_consecutive_fails: int,
         seed: int,
+        exclusion_mask: torch.Tensor | None = None,
     ) -> comfy_io.NodeOutput:
         # Convert torch tensors to numpy
         # Remove batch dimension if present
