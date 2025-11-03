@@ -349,6 +349,7 @@ def place_shapes_in_region(
     coverage_min: float = 0.5,
     exclusion_mask: Optional[np.ndarray] = None,
     exclusion_tolerance: float = 0.0,
+    out_of_bounds_tolerance: float = 0.0,
     random_seed: int = 0,
     max_attempts: int = 5000,
     max_consecutive_fails: int = 100,
@@ -369,6 +370,7 @@ def place_shapes_in_region(
         coverage_min: Minimum coverage ratio in region mask (0-1). 0.0=any overlap OK, 1.0=fully inside
         exclusion_mask: Optional mask defining exclusion zones (2D array, 0-1 values)
         exclusion_tolerance: Maximum allowed intrusion ratio into exclusion zones (0-1)
+        out_of_bounds_tolerance: Maximum allowed out-of-bounds ratio (0-1). 0.0=fully inside canvas, 1.0=can be completely outside
         random_seed: Random seed for reproducibility
         max_attempts: Maximum placement attempts
         max_consecutive_fails: Maximum consecutive failures before early termination
@@ -388,6 +390,7 @@ def place_shapes_in_region(
     print(f"  Target count: {count}, max_attempts: {max_attempts}")
     print(f"  Scale range: {scale_min}-{scale_max}, Rotation: {rotation_min}-{rotation_max}")
     print(f"  Overlap ratio: {overlap_ratio}, Coverage min: {coverage_min}")
+    print(f"  Out-of-bounds tolerance: {out_of_bounds_tolerance}")
     print(f"  Max consecutive fails: {max_consecutive_fails}")
     if exclusion_mask is not None:
         print(f"  Exclusion mask: {exclusion_mask.shape}, exclusion pixels: {np.sum(exclusion_mask > 0.5)}, tolerance: {exclusion_tolerance}")
@@ -470,22 +473,45 @@ def place_shapes_in_region(
         x_start = center_x - mask_width // 2
         x_end = x_start + mask_width
         
-        # Check if shape fits in canvas
-        if y_start < 0 or y_end > region_height or x_start < 0 or x_end > region_width:
-            failed_reasons["bounds"] += 1
-            consecutive_fails += 1
-            continue
-        
-        # Extract the region where we want to place
-        placement_region = canvas[y_start:y_end, x_start:x_end]
-        
-        # Calculate overlap
+        # Calculate area of shape mask
         new_mask_area = np.sum(scaled_mask > 0.5)
         if new_mask_area == 0:
             consecutive_fails += 1
             continue
-            
-        overlap_area = np.sum((scaled_mask > 0.5) & (placement_region > 0.5))
+        
+        # Check out-of-bounds ratio
+        # Calculate how much of the shape is outside the canvas
+        y_start_clipped = max(0, y_start)
+        y_end_clipped = min(region_height, y_end)
+        x_start_clipped = max(0, x_start)
+        x_end_clipped = min(region_width, x_end)
+        
+        # If completely outside, reject
+        if y_start_clipped >= y_end_clipped or x_start_clipped >= x_end_clipped:
+            failed_reasons["bounds"] += 1
+            consecutive_fails += 1
+            continue
+        
+        # Calculate in-bounds area
+        mask_y_offset = y_start_clipped - y_start
+        mask_y_end = mask_y_offset + (y_end_clipped - y_start_clipped)
+        mask_x_offset = x_start_clipped - x_start
+        mask_x_end = mask_x_offset + (x_end_clipped - x_start_clipped)
+        
+        clipped_mask = scaled_mask[mask_y_offset:mask_y_end, mask_x_offset:mask_x_end]
+        in_bounds_area = np.sum(clipped_mask > 0.5)
+        out_of_bounds_ratio = 1.0 - (in_bounds_area / new_mask_area)
+        
+        if out_of_bounds_ratio > out_of_bounds_tolerance:
+            failed_reasons["bounds"] += 1
+            consecutive_fails += 1
+            continue
+        
+        # Extract the region where we want to place (clipped to canvas)
+        placement_region = canvas[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped]
+        
+        # Calculate overlap (only within canvas bounds)
+        overlap_area = np.sum((clipped_mask > 0.5) & (placement_region > 0.5))
         overlap_ratio_actual = overlap_area / new_mask_area
         
         # Check if overlap is acceptable
@@ -494,9 +520,9 @@ def place_shapes_in_region(
             consecutive_fails += 1
             continue
         
-        # Check if mostly within valid region
-        region_check = region_mask[y_start:y_end, x_start:x_end]
-        valid_area = np.sum((scaled_mask > 0.5) & (region_check > 0.5))
+        # Check if mostly within valid region (using clipped mask)
+        region_check = region_mask[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped]
+        valid_area = np.sum((clipped_mask > 0.5) & (region_check > 0.5))
         coverage = valid_area / new_mask_area
         
         if coverage < coverage_min:  # Check against configurable minimum
@@ -504,10 +530,10 @@ def place_shapes_in_region(
             consecutive_fails += 1
             continue
         
-        # Check exclusion zone intrusion if exclusion mask is provided
+        # Check exclusion zone intrusion if exclusion mask is provided (using clipped mask)
         if exclusion_mask is not None:
-            exclusion_check = exclusion_mask[y_start:y_end, x_start:x_end]
-            exclusion_area = np.sum((scaled_mask > 0.5) & (exclusion_check > 0.5))
+            exclusion_check = exclusion_mask[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped]
+            exclusion_area = np.sum((clipped_mask > 0.5) & (exclusion_check > 0.5))
             exclusion_ratio = exclusion_area / new_mask_area
             
             if exclusion_ratio > exclusion_tolerance:
@@ -524,14 +550,14 @@ def place_shapes_in_region(
             print(f"  Early termination: {consecutive_fails} consecutive failures")
             break
         
-        # Place the shape (using max to preserve existing shapes)
-        canvas[y_start:y_end, x_start:x_end] = np.maximum(
-            canvas[y_start:y_end, x_start:x_end],
-            scaled_mask
+        # Place the shape (using max to preserve existing shapes, clipped to canvas)
+        canvas[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped] = np.maximum(
+            canvas[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped],
+            clipped_mask
         )
         
-        # Mark occupied area to filter out from valid_positions
-        occupied_mask[y_start:y_end, x_start:x_end] |= (scaled_mask > 0.5)
+        # Mark occupied area to filter out from valid_positions (clipped to canvas)
+        occupied_mask[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped] |= (clipped_mask > 0.5)
         
         # Record metadata
         placements.append({
