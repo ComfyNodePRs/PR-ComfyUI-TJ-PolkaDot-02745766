@@ -3,6 +3,12 @@
 import numpy as np
 from typing import List, Tuple, Optional, Dict
 from dataclasses import dataclass, asdict
+try:
+    from tqdm import tqdm
+    TQDM_AVAILABLE = True
+except ImportError:
+    TQDM_AVAILABLE = False
+    
 from .shapes import create_shape
 from .masking import rotate_mask, calculate_overlap_at_position, place_mask_on_canvas
 
@@ -402,6 +408,13 @@ def place_shapes_in_region(
     # Dynamic threshold: more lenient for higher target counts
     max_consecutive_fails = min(500, max(100, count * 20))
     
+    # Create progress bar if tqdm is available
+    if TQDM_AVAILABLE:
+        pbar = tqdm(total=count, desc="Placing shapes", unit="shape", 
+                   bar_format='{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}]')
+    else:
+        pbar = None
+    
     while placed_count < count and attempts < max_attempts:
         attempts += 1
         
@@ -476,6 +489,8 @@ def place_shapes_in_region(
         
         # Early termination if too many consecutive failures
         if consecutive_fails >= max_consecutive_fails:
+            if pbar:
+                pbar.close()
             print(f"  Early termination: {consecutive_fails} consecutive failures")
             break
         
@@ -498,10 +513,19 @@ def place_shapes_in_region(
         placed_count += 1
         consecutive_fails = 0  # Reset on success
         
-        # Progress update every 5 shapes
-        if placed_count % 5 == 0:
+        # Update progress bar
+        if pbar:
+            pbar.update(1)
+            pbar.set_postfix({'attempts': attempts, 'fails': sum(failed_reasons.values())})
+        
+        # Progress update every 5 shapes (only if no progress bar)
+        elif placed_count % 5 == 0:
             elapsed = time.time() - start_time
             print(f"  Progress: {placed_count}/{count} placed, {attempts} attempts ({elapsed:.1f}s)")
+    
+    # Close progress bar
+    if pbar:
+        pbar.close()
     
     # Final summary
     elapsed = time.time() - start_time
