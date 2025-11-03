@@ -415,6 +415,9 @@ def place_shapes_in_region(
     # (argwhere returns in row-major order which could cause clustering)
     rng.shuffle(valid_positions)
     
+    # Create a mask to track occupied areas (for efficient valid_positions filtering)
+    occupied_mask = np.zeros_like(region_mask, dtype=bool)
+    
     print(f"  Valid positions: {len(valid_positions)}")
     
     placed_count = 0
@@ -527,6 +530,9 @@ def place_shapes_in_region(
             scaled_mask
         )
         
+        # Mark occupied area to filter out from valid_positions
+        occupied_mask[y_start:y_end, x_start:x_end] |= (scaled_mask > 0.5)
+        
         # Record metadata
         placements.append({
             'x': int(center_x),
@@ -539,6 +545,19 @@ def place_shapes_in_region(
         
         placed_count += 1
         consecutive_fails = 0  # Reset on success
+        
+        # Filter out occupied positions from valid_positions periodically
+        # Do this every 10 placements or when we have many consecutive failures
+        if placed_count % 10 == 0 or consecutive_fails > 20:
+            # Remove positions that are now occupied
+            valid_mask = ~occupied_mask & (region_mask > 0.5)
+            new_valid_positions = np.argwhere(valid_mask)
+            
+            if len(new_valid_positions) > 0:
+                # Shuffle new positions to maintain randomness
+                rng.shuffle(new_valid_positions)
+                valid_positions = new_valid_positions
+                # print(f"    [Filter] Valid positions reduced to {len(valid_positions)}")  # Debug info
         
         # Update ComfyUI progress
         if progress_callback:
