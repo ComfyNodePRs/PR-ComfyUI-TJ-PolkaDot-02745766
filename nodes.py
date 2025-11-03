@@ -447,12 +447,13 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             description=cleandoc(cls.__doc__ or ""),
             inputs=[
                 comfy_io.Mask.Input(
-                    "region_mask",
-                    tooltip="Region mask defining where shapes can be placed (e.g., coverage area)",
-                ),
-                comfy_io.Mask.Input(
                     "shape_mask",
                     tooltip="Base shape mask to place multiple times",
+                ),
+                comfy_io.Mask.Input(
+                    "region_mask",
+                    optional=True,
+                    tooltip="Optional region mask defining where shapes can be placed (if not provided, uses full canvas)",
                 ),
                 comfy_io.Mask.Input(
                     "base_mask",
@@ -527,12 +528,6 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                     step=0.01,
                     tooltip="Maximum allowed intrusion ratio into exclusion zones (0=strict prohibition, 1=full intrusion allowed)",
                 ),
-                comfy_io.Combo.Input(
-                    "ignore_region_mask",
-                    options=["false", "true"],
-                    default="false",
-                    tooltip="If true, place shapes anywhere (ignore region_mask, but respect exclusion_mask)",
-                ),
                 comfy_io.Int.Input(
                     "max_consecutive_fails",
                     default=100,
@@ -559,7 +554,6 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
     @classmethod
     async def execute(
         cls,
-        region_mask: torch.Tensor,
         shape_mask: torch.Tensor,
         count: int,
         scale_min: float,
@@ -569,27 +563,38 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
         overlap_ratio: float,
         coverage_min: float,
         exclusion_tolerance: float,
-        ignore_region_mask: str,
         max_consecutive_fails: int,
         seed: int,
+        region_mask: torch.Tensor | None = None,
         base_mask: torch.Tensor | None = None,
         exclusion_mask: torch.Tensor | None = None,
     ) -> comfy_io.NodeOutput:
-        # Convert torch tensors to numpy
+        # Convert shape mask to numpy
         # Remove batch dimension if present
-        if region_mask.dim() == 3:
-            region_mask = region_mask[0]
         if shape_mask.dim() == 3:
             shape_mask = shape_mask[0]
-            
-        region_np = region_mask.cpu().numpy()
         shape_np = shape_mask.cpu().numpy()
         
-        # If ignore_region_mask is true, replace region with full canvas
-        if ignore_region_mask == "true":
-            height, width = region_np.shape
-            region_np = np.ones((height, width), dtype=np.float32)
-            print(f"[AdvancedPlacement] Region mask ignored - using full canvas ({height}x{width})")
+        # Determine canvas size from shape_mask or base_mask
+        if base_mask is not None:
+            if base_mask.dim() == 3:
+                base_mask_2d = base_mask[0]
+            else:
+                base_mask_2d = base_mask
+            canvas_height, canvas_width = base_mask_2d.shape
+        else:
+            # Default canvas size (could be inferred from other sources)
+            canvas_height, canvas_width = 512, 512
+        
+        # Convert region mask if provided, otherwise use full canvas
+        if region_mask is not None:
+            if region_mask.dim() == 3:
+                region_mask = region_mask[0]
+            region_np = region_mask.cpu().numpy()
+        else:
+            # No region_mask provided - use full canvas
+            region_np = np.ones((canvas_height, canvas_width), dtype=np.float32)
+            print(f"[AdvancedPlacement] No region mask provided - using full canvas ({canvas_height}x{canvas_width})")
         
         # Convert base mask if provided
         base_np = None
