@@ -4,6 +4,8 @@ English | [日本語](./README.md)
 
 A ComfyUI custom node collection for creating polka dot collages. Automatically place various shaped masks to easily create beautiful collage images.
 
+> **Note**: This project was developed with the assistance of generative AI. There may be some incomplete areas or room for improvement. If you find any issues, please let us know via Issues.
+
 ![Example Output](sample/ScreenShot.png)
 
 ## Features
