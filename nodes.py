@@ -545,9 +545,9 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                 ),
             ],
             outputs=[
-                comfy_io.Mask.Output("composite_mask", tooltip="Combined mask with all placed shapes (includes base_mask if provided)"),
-                comfy_io.Mask.Output("added_mask", tooltip="Only the newly added shapes (excludes base_mask)"),
-                comfy_io.String.Output("metadata_json", tooltip="JSON array with position, scale, rotation for each shape"),
+                comfy_io.Mask.Output("MASK (all)", tooltip="Combined mask with all placed shapes (includes base_mask if provided)"),
+                comfy_io.Mask.Output("MASK (new)", tooltip="Only the newly added shapes (excludes base_mask)"),
+                comfy_io.String.Output("JSON", tooltip="JSON array with position, scale, rotation for each shape"),
             ],
         )
 
