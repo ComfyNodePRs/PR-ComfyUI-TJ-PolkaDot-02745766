@@ -4,6 +4,8 @@ English | [日本語](./README.md)
 
 A ComfyUI custom node collection for creating polka dot collages. Automatically place various shaped masks to easily create beautiful collage images.
 
+![Example Output](sample/ScreenShot.png)
+
 ## Features
 
 - 🎨 **10 Shape Types**: Circle, Heart, Star, Diamond, Square, Hexagon, Triangle, Cross, Moon, Flower
