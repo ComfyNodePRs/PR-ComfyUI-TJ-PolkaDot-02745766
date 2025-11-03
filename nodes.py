@@ -456,14 +456,14 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                 ),
                 comfy_io.Int.Input(
                     "count",
-                    default=20,
+                    default=30,
                     min=1,
                     max=200,
                     tooltip="Number of shapes to place",
                 ),
                 comfy_io.Float.Input(
                     "scale_min",
-                    default=0.5,
+                    default=0.06,
                     min=0.005,
                     max=5.0,
                     step=0.005,
@@ -471,7 +471,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                 ),
                 comfy_io.Float.Input(
                     "scale_max",
-                    default=1.5,
+                    default=0.15,
                     min=0.005,
                     max=5.0,
                     step=0.005,
@@ -479,7 +479,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                 ),
                 comfy_io.Float.Input(
                     "rotation_min",
-                    default=-180.0,
+                    default=-30.0,
                     min=-180.0,
                     max=180.0,
                     step=1.0,
@@ -487,7 +487,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                 ),
                 comfy_io.Float.Input(
                     "rotation_max",
-                    default=180.0,
+                    default=30.0,
                     min=-180.0,
                     max=180.0,
                     step=1.0,
@@ -495,7 +495,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                 ),
                 comfy_io.Float.Input(
                     "overlap_ratio",
-                    default=0.1,
+                    default=0.5,
                     min=0.0,
                     max=1.0,
                     step=0.01,
@@ -503,7 +503,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                 ),
                 comfy_io.Float.Input(
                     "coverage_min",
-                    default=0.5,
+                    default=0.0,
                     min=0.0,
                     max=1.0,
                     step=0.05,
