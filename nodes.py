@@ -537,7 +537,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
         overlap_ratio: float,
         coverage_min: float,
         seed: int,
-    ):
+    ) -> comfy_io.NodeOutput:
         # Convert torch tensors to numpy
         # Remove batch dimension if present
         if region_mask.dim() == 3:
@@ -548,18 +548,11 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
         region_np = region_mask.cpu().numpy()
         shape_np = shape_mask.cpu().numpy()
         
-        # Progress callback that yields to ComfyUI
-        last_progress = [0]  # Use list to allow modification in nested function
-        
+        # Simple progress callback (no yield in sync function)
         def progress_callback(current, total):
-            # Only yield progress if it changed significantly (every shape)
-            if current != last_progress[0]:
-                last_progress[0] = current
-                # Note: We can't yield from within a sync function called by async
-                # So we'll rely on periodic checks instead
-        
-        # Initial progress
-        yield comfy_io.ProgressUpdate(value=0, max_value=count)
+            # This will be called but we can't yield from here
+            # ComfyUI will show progress through other means
+            pass
         
         # Call placement function
         composite_mask, placements = place_shapes_in_region(
@@ -576,9 +569,6 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             progress_callback=progress_callback,
         )
         
-        # Final progress
-        yield comfy_io.ProgressUpdate(value=count, max_value=count)
-        
         # Convert result back to torch
         result_mask = numpy_to_torch_mask(composite_mask)
         
@@ -586,7 +576,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
         metadata_json = json.dumps(placements, indent=2)
         
         # Return final output
-        yield comfy_io.NodeOutput(result_mask, metadata_json)
+        return comfy_io.NodeOutput(result_mask, metadata_json)
 
 
 class PolkaDotExtension(ComfyExtension):
