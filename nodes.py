@@ -454,6 +454,11 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                     "shape_mask",
                     tooltip="Base shape mask to place multiple times",
                 ),
+                comfy_io.Mask.Input(
+                    "base_mask",
+                    optional=True,
+                    tooltip="Optional base mask to combine with (for chaining multiple placements)",
+                ),
                 comfy_io.Int.Input(
                     "count",
                     default=30,
@@ -559,6 +564,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
         exclusion_tolerance: float,
         max_consecutive_fails: int,
         seed: int,
+        base_mask: torch.Tensor | None = None,
         exclusion_mask: torch.Tensor | None = None,
     ) -> comfy_io.NodeOutput:
         # Convert torch tensors to numpy
@@ -570,6 +576,13 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             
         region_np = region_mask.cpu().numpy()
         shape_np = shape_mask.cpu().numpy()
+        
+        # Convert base mask if provided
+        base_np = None
+        if base_mask is not None:
+            if base_mask.dim() == 3:
+                base_mask = base_mask[0]
+            base_np = base_mask.cpu().numpy()
         
         # Convert exclusion mask if provided
         exclusion_np = None
@@ -601,6 +614,11 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             max_consecutive_fails=max_consecutive_fails,
             progress_callback=progress_callback,
         )
+        
+        # Combine with base mask if provided
+        if base_np is not None:
+            # Use maximum to combine masks (union operation)
+            composite_mask = np.maximum(composite_mask, base_np)
         
         # Convert result back to torch
         result_mask = numpy_to_torch_mask(composite_mask)
