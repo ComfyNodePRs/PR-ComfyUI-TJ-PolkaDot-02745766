@@ -1,0 +1,26 @@
+[project]
+name = "tj_polkadot"
+version = "0.1.0"
+description = "ComfyUI custom nodes for creating polka dot collages"
+authors = [{name = "TJ"}]
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.0.0",
+    "numpy>=1.24.0",
+    "pillow>=10.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "black>=23.0.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.black]
+line-length = 100
+target-version = ["py310", "py311", "py312"]
