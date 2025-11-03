@@ -523,6 +523,13 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                     tooltip="Maximum allowed intrusion ratio into exclusion zones (0=strict prohibition, 1=full intrusion allowed)",
                 ),
                 comfy_io.Int.Input(
+                    "max_consecutive_fails",
+                    default=100,
+                    min=10,
+                    max=1000,
+                    tooltip="Maximum consecutive failures before early termination (10-1000)",
+                ),
+                comfy_io.Int.Input(
                     "seed",
                     default=0,
                     min=0,
@@ -551,6 +558,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
         coverage_min: float,
         exclusion_mask: torch.Tensor | None,
         exclusion_tolerance: float,
+        max_consecutive_fails: int,
         seed: int,
     ) -> comfy_io.NodeOutput:
         # Convert torch tensors to numpy
@@ -590,6 +598,7 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             exclusion_mask=exclusion_np,
             exclusion_tolerance=exclusion_tolerance,
             random_seed=seed,
+            max_consecutive_fails=max_consecutive_fails,
             progress_callback=progress_callback,
         )
         

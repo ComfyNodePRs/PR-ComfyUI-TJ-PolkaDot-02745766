@@ -351,6 +351,7 @@ def place_shapes_in_region(
     exclusion_tolerance: float = 0.0,
     random_seed: int = 0,
     max_attempts: int = 5000,
+    max_consecutive_fails: int = 100,
     progress_callback = None,  # Callback for ComfyUI progress updates
 ) -> Tuple[np.ndarray, List[Dict]]:
     """
@@ -370,6 +371,7 @@ def place_shapes_in_region(
         exclusion_tolerance: Maximum allowed intrusion ratio into exclusion zones (0-1)
         random_seed: Random seed for reproducibility
         max_attempts: Maximum placement attempts
+        max_consecutive_fails: Maximum consecutive failures before early termination
         progress_callback: Optional callback function for progress updates (value, max_value)
         
     Returns:
@@ -386,6 +388,7 @@ def place_shapes_in_region(
     print(f"  Target count: {count}, max_attempts: {max_attempts}")
     print(f"  Scale range: {scale_min}-{scale_max}, Rotation: {rotation_min}-{rotation_max}")
     print(f"  Overlap ratio: {overlap_ratio}, Coverage min: {coverage_min}")
+    print(f"  Max consecutive fails: {max_consecutive_fails}")
     if exclusion_mask is not None:
         print(f"  Exclusion mask: {exclusion_mask.shape}, exclusion pixels: {np.sum(exclusion_mask > 0.5)}, tolerance: {exclusion_tolerance}")
 
@@ -414,8 +417,6 @@ def place_shapes_in_region(
     attempts = 0
     failed_reasons = {"bounds": 0, "overlap": 0, "coverage": 0}
     consecutive_fails = 0
-    # Dynamic threshold: more lenient for higher target counts
-    max_consecutive_fails = min(500, max(100, count * 20))
     
     # Create progress bar if tqdm is available
     if TQDM_AVAILABLE:
