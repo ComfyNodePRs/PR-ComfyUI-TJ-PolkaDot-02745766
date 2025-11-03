@@ -544,7 +544,8 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
                 ),
             ],
             outputs=[
-                comfy_io.Mask.Output("composite_mask", tooltip="Combined mask with all placed shapes"),
+                comfy_io.Mask.Output("composite_mask", tooltip="Combined mask with all placed shapes (includes base_mask if provided)"),
+                comfy_io.Mask.Output("added_mask", tooltip="Only the newly added shapes (excludes base_mask)"),
                 comfy_io.String.Output("metadata_json", tooltip="JSON array with position, scale, rotation for each shape"),
             ],
         )
@@ -615,19 +616,23 @@ class AdvancedShapePlacementNode(comfy_io.ComfyNode):
             progress_callback=progress_callback,
         )
         
+        # Store the added mask (before combining with base)
+        added_mask = composite_mask.copy()
+        
         # Combine with base mask if provided
         if base_np is not None:
             # Use maximum to combine masks (union operation)
             composite_mask = np.maximum(composite_mask, base_np)
         
-        # Convert result back to torch
-        result_mask = numpy_to_torch_mask(composite_mask)
+        # Convert results back to torch
+        result_composite = numpy_to_torch_mask(composite_mask)
+        result_added = numpy_to_torch_mask(added_mask)
         
         # Convert metadata to JSON
         metadata_json = json.dumps(placements, indent=2)
         
         # Return final output
-        return comfy_io.NodeOutput(result_mask, metadata_json)
+        return comfy_io.NodeOutput(result_composite, result_added, metadata_json)
 
 
 class ColoredMaskCompositorNode(comfy_io.ComfyNode):
