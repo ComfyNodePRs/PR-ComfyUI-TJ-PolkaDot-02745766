@@ -1,6 +1,7 @@
 """Multi-shape placement algorithms with overlap control"""
 
 import numpy as np
+import time
 from typing import List, Tuple, Optional, Dict
 from dataclasses import dataclass, asdict
 from PIL import Image
@@ -429,12 +430,21 @@ def place_shapes_in_region(
     failed_reasons = {"bounds": 0, "overlap": 0, "coverage": 0}
     consecutive_fails = 0
     
+    # Performance tracking
+    time_resize = 0.0
+    time_rotate = 0.0
+    time_overlap = 0.0
+    time_checks = 0.0
+    time_placement = 0.0
+    
     # Create progress bar if tqdm is available
     if TQDM_AVAILABLE:
         pbar = tqdm(total=count, desc="Placing shapes", unit="shape", 
                    bar_format='{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}]')
     else:
         pbar = None
+    
+    loop_start_time = time.time()
     
     while placed_count < count and attempts < max_attempts:
         attempts += 1
@@ -456,13 +466,17 @@ def place_shapes_in_region(
             continue
             
         # Resize shape mask using PIL (reuse same Image object for efficiency)
+        t0 = time.time()
         shape_pil = Image.fromarray((shape_mask * 255).astype(np.uint8))
         scaled_pil = shape_pil.resize((new_width, new_height), Image.BILINEAR)
         scaled_mask = np.array(scaled_pil, dtype=np.float32) / 255.0
+        time_resize += time.time() - t0
         
         # Rotate if needed
         if abs(rotation) > 0.01:
+            t0 = time.time()
             scaled_mask, _ = rotate_mask(scaled_mask, rotation, expand=False)
+            time_rotate += time.time() - t0
         
         # Get rotated dimensions
         mask_height, mask_width = scaled_mask.shape
@@ -480,6 +494,7 @@ def place_shapes_in_region(
             continue
         
         # Check out-of-bounds ratio
+        t0 = time.time()
         # Calculate how much of the shape is outside the canvas
         y_start_clipped = max(0, y_start)
         y_end_clipped = min(region_height, y_end)
@@ -510,8 +525,11 @@ def place_shapes_in_region(
         # Extract the region where we want to place (clipped to canvas)
         placement_region = canvas[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped]
         
+        time_checks += time.time() - t0
+        
         # Calculate overlap (only within canvas bounds)
         # Optimize: skip if no existing shapes in this region
+        t0 = time.time()
         if placed_count > 0 and np.any(placement_region > 0.5):
             overlap_area = np.sum((clipped_mask > 0.5) & (placement_region > 0.5))
             overlap_ratio_actual = overlap_area / new_mask_area
@@ -520,7 +538,9 @@ def place_shapes_in_region(
             if overlap_ratio_actual > overlap_ratio:
                 failed_reasons["overlap"] += 1
                 consecutive_fails += 1
+                time_overlap += time.time() - t0
                 continue
+        time_overlap += time.time() - t0
         
         # Check if mostly within valid region (using clipped mask)
         region_check = region_mask[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped]
@@ -553,6 +573,7 @@ def place_shapes_in_region(
             break
         
         # Place the shape (using max to preserve existing shapes, clipped to canvas)
+        t0 = time.time()
         canvas[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped] = np.maximum(
             canvas[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped],
             clipped_mask
@@ -561,6 +582,7 @@ def place_shapes_in_region(
         # Mark occupied area (combined with placement for efficiency)
         clipped_bool = clipped_mask > 0.5
         occupied_mask[y_start_clipped:y_end_clipped, x_start_clipped:x_end_clipped] |= clipped_bool
+        time_placement += time.time() - t0
         
         # Record metadata
         placements.append({
@@ -607,6 +629,7 @@ def place_shapes_in_region(
         pbar.close()
     
     # Final summary
+    loop_elapsed = time.time() - loop_start_time
     elapsed = time.time() - start_time
     print(f"\n[AdvancedPlacement] Complete!")
     print(f"  Placed: {placed_count}/{count} shapes")
@@ -615,7 +638,14 @@ def place_shapes_in_region(
     if "exclusion" in failed_reasons:
         failure_report += f", Exclusion: {failed_reasons['exclusion']}"
     print(failure_report)
-    print(f"  Time: {elapsed:.2f}s")
+    print(f"  Time: {elapsed:.2f}s (loop: {loop_elapsed:.2f}s)")
+    print(f"  Performance breakdown:")
+    print(f"    - Resize: {time_resize:.3f}s ({time_resize/loop_elapsed*100:.1f}%)")
+    print(f"    - Rotate: {time_rotate:.3f}s ({time_rotate/loop_elapsed*100:.1f}%)")
+    print(f"    - Bounds checks: {time_checks:.3f}s ({time_checks/loop_elapsed*100:.1f}%)")
+    print(f"    - Overlap check: {time_overlap:.3f}s ({time_overlap/loop_elapsed*100:.1f}%)")
+    print(f"    - Placement: {time_placement:.3f}s ({time_placement/loop_elapsed*100:.1f}%)")
+    print(f"    - Other: {loop_elapsed - time_resize - time_rotate - time_checks - time_overlap - time_placement:.3f}s")
     
     if placed_count < count:
         success_rate = placed_count / count * 100
