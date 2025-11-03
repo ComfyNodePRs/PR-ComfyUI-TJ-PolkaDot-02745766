@@ -411,6 +411,10 @@ def place_shapes_in_region(
         print(f"[AdvancedPlacement] ERROR: No valid positions in region mask!")
         return canvas, placements
     
+    # Shuffle valid_positions to break any spatial ordering bias from argwhere
+    # (argwhere returns in row-major order which could cause clustering)
+    rng.shuffle(valid_positions)
+    
     print(f"  Valid positions: {len(valid_positions)}")
     
     placed_count = 0
