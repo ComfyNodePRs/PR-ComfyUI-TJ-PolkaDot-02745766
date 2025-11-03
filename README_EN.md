@@ -23,15 +23,7 @@ A ComfyUI custom node collection for creating polka dot collages. Automatically 
 1. Open ComfyUI Manager
 2. Select "Custom Nodes Manager"
 3. Search for "TJ_PolkaDot" and install
-
-### Manual Installation
-
-```bash
-cd ComfyUI/custom_nodes
-git clone https://github.com/YOUR_USERNAME/tj_PolkaDot.git
-cd tj_PolkaDot
-pip install -r requirements.txt
-```
+4. Restart ComfyUI
 
 ## Node List
 
